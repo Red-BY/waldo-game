@@ -1,0 +1,39 @@
+# Local only: `docker compose up`, then play at http://localhost:8080.
+# Credentials and the session secret here are for this local stack; production settings live on Render.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: waldo
+      POSTGRES_PASSWORD: waldo
+      POSTGRES_DB: waldo
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Also creates waldo_test for the integration tests (runs only when the volume is first created).
+      - ./docker/create-test-database.sql:/docker-entrypoint-initdb.d/create-test-database.sql:ro
+    # Published on 5433 so it doesn't clash with a Postgres already running on the host.
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    healthcheck:
+      # Over TCP: during first-time init Postgres listens only on its socket.
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "waldo", "-d", "waldo"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    init: true
+    restart: on-failure
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # NODE_ENV is deliberately not "production": this stack is plain http, where secure session cookies aren't sent.
+      DATABASE_URL: postgresql://waldo:waldo@db:5432/waldo
+      SESSION_SECRET: dev-only-session-secret
+    ports:
+      - "8080:8080"
+
+volumes:
+  pgdata:
