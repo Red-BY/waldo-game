@@ -35,7 +35,6 @@ export async function getCharacterNamesForBoard(boardId: number) {
 		where: { boardId },
 		select: { characterName: true },
 		orderBy: { characterName: "asc" },
-		take: 3,
 	});
 
 	return characters.map((character) => character.characterName);

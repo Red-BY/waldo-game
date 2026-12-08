@@ -8,8 +8,9 @@ const app = createApp({ isProduction: false, pool });
 
 const BEACH = 1;
 const SPACE = 2;
+const CITY = 3;
 
-/** Character Locations shared by both Boards; Odlaw's corners are given in reverse order on purpose. */
+/** Character Locations shared by every Board (City adds Wenda); Odlaw's corners are given in reverse order on purpose. */
 const characterLocations = [
 	{ characterName: "Waldo", x1: 10, y1: 20, x2: 30, y2: 40 },
 	{ characterName: "Odlaw", x1: 80, y1: 90, x2: 60, y2: 70 },
@@ -24,6 +25,14 @@ beforeEach(async () => {
 			data: { id, name, image: "Game1.jpg", characterLocations: { create: characterLocations } },
 		});
 	}
+	await prisma.board.create({
+		data: {
+			id: CITY,
+			name: "City",
+			image: "Game1.jpg",
+			characterLocations: { create: [...characterLocations, { characterName: "Wenda", x1: 200, y1: 200, x2: 220, y2: 220 }] },
+		},
+	});
 });
 
 afterEach(() => {
@@ -39,6 +48,13 @@ describe("GET /api/game/:boardNumber (starting a Game)", () => {
 			characters: ["Odlaw", "Waldo", "Wizard"],
 			image: "/images/Game1.jpg",
 		});
+	});
+
+	it("returns every character name on a Board with four Character Locations", async () => {
+		const response = await request(app).get(`/api/game/${CITY}`);
+
+		expect(response.status).toBe(200);
+		expect(response.body.characters).toEqual(["Odlaw", "Waldo", "Wenda", "Wizard"]);
 	});
 
 	it("refuses an invalid Board id", async () => {
@@ -122,7 +138,12 @@ describe("POST /api/game/:boardNumber/check (a Guess)", () => {
 });
 
 /** Points inside each character's Character Location. */
-const pointsInsideCharacterLocations = { Waldo: { x: 20, y: 30 }, Odlaw: { x: 70, y: 80 }, Wizard: { x: 110, y: 115 } };
+const pointsInsideCharacterLocations = {
+	Waldo: { x: 20, y: 30 },
+	Odlaw: { x: 70, y: 80 },
+	Wizard: { x: 110, y: 115 },
+	Wenda: { x: 210, y: 210 },
+};
 
 async function findCharacters(agent: request.Agent, boardNumber: number, names: (keyof typeof pointsInsideCharacterLocations)[]) {
 	for (const characterName of names) {
@@ -147,6 +168,17 @@ describe("POST /api/game/:boardNumber/complete (completing a Game)", () => {
 		// Same Game, now with nothing hidden: proves the refusal was about the hidden character.
 		await findCharacters(agent, BEACH, ["Wizard"]);
 		expect((await complete(agent, BEACH)).status).toBe(200);
+	});
+
+	it("on a Board with four Character Locations, refuses after three are found and completes once all four are", async () => {
+		const agent = request.agent(app);
+		await agent.get(`/api/game/${CITY}`);
+		await findCharacters(agent, CITY, ["Odlaw", "Waldo", "Wenda"]);
+
+		expect((await complete(agent, CITY)).status).toBe(400);
+
+		await findCharacters(agent, CITY, ["Wizard"]);
+		expect((await complete(agent, CITY)).status).toBe(200);
 	});
 
 	it("returns the Score, the exact server-measured elapsed time, once every character is found", async () => {
