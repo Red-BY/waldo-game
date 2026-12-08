@@ -1,12 +1,18 @@
 import connectPgSimple from "connect-pg-simple";
 import type { RequestHandler } from "express";
 import session from "express-session";
-import { pool } from "./pool.js";
+import type pg from "pg";
 
 const SESSION_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 /** Sessions hold the player's current Game; stored in Postgres so restarts and free-tier sleeps don't lose them. */
-export function createSessionMiddleware({ isProduction }: { isProduction: boolean }): RequestHandler {
+export function createSessionMiddleware({
+	isProduction,
+	pool,
+}: {
+	isProduction: boolean;
+	pool: pg.Pool;
+}): RequestHandler {
 	const secret = process.env.SESSION_SECRET;
 	if (isProduction && !secret) {
 		throw new Error("SESSION_SECRET must be set in production");
